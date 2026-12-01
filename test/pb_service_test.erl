@@ -88,14 +88,8 @@ process_stream(_, _, State) ->
 %% Eunit tests
 %% ===================================================================
 setup() ->
-    application:load(lager),
     application:load(riak_api),
-    LogFile = filename:join([code:priv_dir(riak_api), "pb_service_test.log"]),
-
-    error_logger:tty(false),
-    application:set_env(lager, handlers, [{lager_file_backend, [{LogFile, debug, 10485760, "$D0", 5}]}]),
-    application:set_env(lager, error_logger_redirect, true),
-
+    
     %% Need riak_core.security capability, let's fake it
     ets:new(riak_capability_ets, [named_table, {read_concurrency, true}]),
     ets:insert(riak_capability_ets, {{riak_core, security}, false}),
@@ -110,12 +104,46 @@ setup() ->
     riak_api_pb_service:register(?MODULE, 111),
     {OldListeners, Sup}.
 
+setup_with_block() ->
+    R = setup(),
+    ok = riak_api_pb_service:block([?MODULE]),
+    R.
+
+setup_with_alt_block() ->
+    R = setup(),
+    ok = riak_api_pb_service:block([other_module, yaom]),
+    R.
+
+cleanup_with_block(SetupR) ->
+    ok = riak_api_pb_service:block([]),
+    cleanup(SetupR).
+
+
 
 cleanup({L, Sup}) ->
     ets:delete(riak_capability_ets),
+    wait_until(
+        fun() -> ets:info(riak_capability_ets) == undefined end,
+        10,
+        100
+    ),
     exit(Sup, normal),
     application:set_env(riak_api, pb, L),
+    wait_until(fun() -> not is_process_alive(Sup) end, 10, 100),
     ok.
+
+wait_until(F,_Sleep, 0) ->
+    io:format(user, "Failure to wait for fun ~0p~n", [F]);
+wait_until(F, Sleep, Loops) ->
+    % Wait for cleanup actions to complete - otherwise may be timing issues
+    % with setup of next set of tests
+    case F() of
+        true ->
+            ok;
+        false ->
+            timer:sleep(Sleep),
+            wait_until(F, Sleep, Loops - 1)
+    end.
 
 request_multi(Payloads) when is_list(Payloads) ->
     %% Does raw output framing so we can create incoming buffers that
@@ -200,6 +228,36 @@ simple_test_() ->
       ?_assertMatch([[102|<<"ok">>],[102|<<"ok">>]],
                     request_multi([{101, <<>>}, {101, <<>>}]))
      ]}.
+
+simple_block_test_() ->
+    {
+        setup,
+        fun setup_with_block/0,
+        fun cleanup_with_block/1,
+        [
+            ?_assertMatch([0|Bin] when is_binary(Bin), request(101, <<>>))
+        ]
+    }.
+
+simple_alt_block_test_() ->
+    {
+        setup,
+        fun setup_with_alt_block/0,
+        fun cleanup_with_block/1,
+        [
+            ?_assertEqual([102|<<"ok">>], request(101, <<>>)),
+            %% Happy path, streaming operation
+            ?_assertEqual(
+                [{108, <<"foo">>},{108, <<"foo">>},{109,<<"bar">>}],
+                request_stream(107, <<>>, fun([Code|_]) -> Code == 109 end)
+            ),
+            %% Happy path, multi-message streaming
+            ?_assertEqual(
+                [{108, <<"foo">>},{108, <<"foo">>},{108, <<"foo">>}, {109,<<"bar">>}],
+                request_stream(111, <<>>, fun([Code|_]) -> Code == 109 end)
+            )
+        ]
+    }.
 
 late_registration_test_() ->
     {setup,

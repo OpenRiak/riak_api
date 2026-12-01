@@ -5,21 +5,11 @@
 
 -spec block(list(module())) -> ok.
 block(Modules) when is_list(Modules) ->
-    case 
-        {
-            lists:sort(persistent_term:get({?MODULE, blocks}, [])),
-            lists:sort(Modules)
-        } of
-        {CurrentBlocks, SortedModules} when CurrentBlocks == SortedModules ->
-            ok;
-        {_CurrentBlocks, SortedModules} ->
-            persistent_term:put({?MODULE, blocks}, SortedModules)
-    end.
+    riak_api_app:block(http, Modules).
 
 -spec check_block(module()) -> boolean().
 check_block(Module) ->
-    lists:member(Module, persistent_term:get({?MODULE, blocks}, [])).
-
+    riak_api_app:check_block(http, Module).
 
 %% @doc Check if the user is authorized
 -spec is_authorized(any()) -> {true, any()} | false | insecure.
