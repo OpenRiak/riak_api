@@ -166,6 +166,8 @@
 -export([register/1,
          register/2,
          register/3,
+         block/1,
+         check_block/1,
          deregister/1,
          deregister/2,
          deregister/3,
@@ -226,6 +228,23 @@ register(Module, Code) ->
 -spec register(Module::module(), MinCode::pos_integer(), MaxCode::pos_integer()) -> ok | {error, Err::term()}.
 register(Module, MinCode, MaxCode) ->
     register([{Module, MinCode, MaxCode}]).
+
+-spec block(list(module())) -> ok.
+block(Modules) when is_list(Modules) ->
+    case 
+        {
+            lists:sort(persistent_term:get({?MODULE, blocks}, [])),
+            lists:sort(Modules)
+        } of
+        {CurrentBlocks, SortedModules} when CurrentBlocks == SortedModules ->
+            ok;
+        {_CurrentBlocks, SortedModules} ->
+            persistent_term:put({?MODULE, blocks}, SortedModules)
+    end.
+
+-spec check_block(module()) -> boolean().
+check_block(Module) ->
+    lists:member(Module, persistent_term:get({?MODULE, blocks}, [])).
 
 %% @doc Removes the registration of a number of services modules at
 %% once.
