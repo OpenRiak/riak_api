@@ -12,7 +12,7 @@ check_block(Module) ->
     riak_api_app:check_block(http, Module).
 
 %% @doc Check if the user is authorized
--spec is_authorized(any()) -> {true, any()} | false | insecure.
+-spec is_authorized(any()) -> {true, any()} | false | insecure | blocked.
 is_authorized(ReqData) ->
     is_authorized(ReqData, undefined).
 
@@ -54,7 +54,7 @@ is_authorized(ReqData, WebModule) ->
         {false, WebModule} ->
             case check_block(WebModule) of
                 true ->
-                    false;
+                    blocked;
                 false ->
                     {true, undefined}
             end
