@@ -234,27 +234,73 @@ connected({msg, MsgCode, MsgData}, State=#state{states=ServiceStates}) ->
                 %% Decode the message according to the service
                 case Service:decode(MsgCode, MsgData) of
                     {ok, Message} ->
-                        %% Process the message
-                        process_message(Service, Message, ServiceState, State);
+                        % The service has no specific permissions configurable
+                        % e.g. riak_kv_pb_aaefold
+                        case
+                            {
+                                State#state.security,
+                                riak_api_pb_service:check_block(Service)
+                            } of
+                            {undefined, true} ->
+                                send_error(
+                                    "Security not enabled;"
+                                    " service ~w blocked.",
+                                    [Service],
+                                    State
+                                );
+                            _ ->
+                                process_message(
+                                    Service,
+                                    Message,
+                                    ServiceState,
+                                    State
+                                )
+                        end;
                     {ok, Message, Permissions} ->
-                        case State#state.security of
-                            undefined ->
-                                process_message(Service, Message, ServiceState, State);
-                            SecCtx ->
+                        % The service has specific permissions configurable
+                        % e.g. riak_kv_pb_mapreduce
+                        case {
+                            State#state.security,
+                            riak_api_pb_service:check_block(Service)
+                            } of
+                            {undefined, true} ->
+                                send_error(
+                                    "Security not enabled;"
+                                    " service ~w blocked.",
+                                    [Service],
+                                    State
+                                );
+                            {undefined, false} ->
+                                process_message(
+                                    Service,
+                                    Message,
+                                    ServiceState,
+                                    State
+                                );
+                            {SecCtx, _} when SecCtx =/= undefined ->
                                 case riak_core_security:check_permissions(
                                         Permissions, SecCtx) of
                                     {true, NewCtx} ->
-                                        process_message(Service, Message,
-                                                        ServiceState,
-                                                        State#state{security=NewCtx});
+                                        process_message(
+                                            Service,
+                                            Message,
+                                            ServiceState,
+                                            State#state{security=NewCtx}
+                                        );
                                     {false, Error, NewCtx} ->
-                                        send_error(Error,
-                                                   [],
-                                                   State#state{security=NewCtx})
+                                        send_error(
+                                            Error,
+                                            [],
+                                            State#state{security=NewCtx}
+                                        )
                                 end
                         end;
                     {error, DecodeError} ->
-                        send_error("Message decoding error: ~p", [DecodeError], State)
+                        send_error(
+                            "Message decoding error: ~p",
+                            [DecodeError],
+                            State
+                        )
                 end;
             error ->
                 case riak_pb_codec:msg_code(rpbstarttls) of
