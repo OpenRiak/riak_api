@@ -27,6 +27,8 @@
 -export([start/2,
          stop/1]).
 
+-export ([block/2, check_block/2]).
+
 -define(SERVICES, [{riak_api_basic_pb_service, 1, 2},
                    {riak_api_basic_pb_service, 7, 8},
                    %% Note: Riak core cannot register this itself,
@@ -63,3 +65,20 @@ start(_Type, _StartArgs) ->
 stop(_State) ->
     ok = riak_api_pb_service:deregister(?SERVICES),
     ok.
+
+-spec block(pb|http, list(module())) -> ok.
+block(Api, Modules) when is_list(Modules) ->
+    case 
+        {
+            lists:sort(persistent_term:get({{?MODULE, Api}, blocks}, [])),
+            lists:sort(Modules)
+        } of
+        {CurrentBlocks, SortedModules} when CurrentBlocks == SortedModules ->
+            ok;
+        {_CurrentBlocks, SortedModules} ->
+            persistent_term:put({{?MODULE, Api}, blocks}, SortedModules)
+    end.
+
+-spec check_block(pb|http, module()) -> boolean().
+check_block(Api, Module) ->
+    lists:member(Module, persistent_term:get({{?MODULE, Api}, blocks}, [])).
