@@ -278,8 +278,7 @@ connected({msg, MsgCode, MsgData}, State=#state{states=ServiceStates}) ->
                                     State
                                 );
                             {SecCtx, _} when SecCtx =/= undefined ->
-                                case riak_core_security:check_permissions(
-                                        Permissions, SecCtx) of
+                                case check_permissions(Permissions, SecCtx) of
                                     {true, NewCtx} ->
                                         process_message(
                                             Service,
@@ -415,6 +414,34 @@ code_change(_OldVsn, StateName, State, _Extra) ->
 %% ===================================================================
 %% Internal functions
 %% ===================================================================
+
+-spec check_permissions(
+    riak_api_pb_service:perm_and_target()|riak_api_pb_service:deferred_perm(),
+    riak_core_security:context()
+) -> 
+    {true, riak_core_security:context()} |
+    {false, term(), riak_core_security:context()}.
+check_permissions(
+    {deferred_parse, BasePermission, PermFun},
+    SecCtx
+) when is_function(PermFun, 0) ->
+    case riak_core_security:check_permissions(BasePermission, SecCtx) of
+        {true, UpdCtx} ->
+            case PermFun() of
+                {ok, AdditionalPerms} ->
+                    riak_core_security:check_permissions(
+                        AdditionalPerms,
+                        UpdCtx
+                    );
+                {error, Error} ->
+                    {false, Error, UpdCtx}
+            end;
+        NegativeResult ->
+            NegativeResult
+    end;
+check_permissions(Permissions, SecCtx) ->
+    riak_core_security:check_permissions(Permissions, SecCtx).
+
 
 decode_buffer(StateName, State=#state{socket=Socket,
                                       transport={_Transport,Control},

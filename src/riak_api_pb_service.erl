@@ -175,14 +175,22 @@
 
 -type registration() :: {Service::module(), MinCode::pos_integer(), MaxCode::pos_integer()}.
 
--export_type([registration/0]).
+-export_type([registration/0, perm_and_target/0, deferred_perm/0]).
 
 -callback init() -> State :: term().
 
--type perm_and_target() :: {Permission :: string(), Target :: term()}.
+-type perm_and_target() ::
+    {Permission :: string(), Target :: term()} |
+    list({Permission :: string(), Target :: term()}).
+-type deferred_perm() ::
+    {
+        deferred_parse,
+        perm_and_target(),
+        fun(() -> {ok, perm_and_target()}|{error, term()})
+    }.
 -callback decode(Code :: non_neg_integer(), Message :: binary()) ->
     {ok, DecodedMessage :: term()} |
-    {ok, DecodedMessage :: term(), perm_and_target()} |
+    {ok, DecodedMessage :: term(), perm_and_target()|deferred_perm()} |
     {error, Reason :: term()}.
 
 -callback encode(Message :: term()) ->
