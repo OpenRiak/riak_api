@@ -187,7 +187,7 @@
     {
         deferred_parse,
         perm_and_target(),
-        fun(() -> {ok, perm_and_target()}|{error, term()})
+        fun(() -> {ok, perm_and_target()}|{error, string()})
     }.
 -callback decode(Code :: non_neg_integer(), Message :: binary()) ->
     {ok, DecodedMessage :: term()} |
