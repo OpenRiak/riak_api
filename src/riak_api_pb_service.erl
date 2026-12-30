@@ -180,6 +180,7 @@
 -callback init() -> State :: term().
 
 -type perm_and_target() ::
+    {Permission :: string()} |
     {Permission :: string(), Target :: term()} |
     list({Permission :: string(), Target :: term()}).
 -type deferred_perm() ::
